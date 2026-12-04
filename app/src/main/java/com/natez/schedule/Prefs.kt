@@ -20,8 +20,11 @@ object Prefs {
     fun bells(c: Context): List<Bell> =
         Logic.parseBells(bellsText(c)) ?: Logic.parseBells(DEFAULT_BELLS)!!
 
-    fun lastDay(c: Context): String = sp(c).getString("lastDay", "") ?: ""
-    fun setLastDay(c: Context, d: String) { sp(c).edit().putString("lastDay", d).apply() }
+    fun offset(c: Context): Int = sp(c).getInt("offset", 0)
+    fun lastNav(c: Context): Long = sp(c).getLong("lastNav", 0L)
+    fun setNav(c: Context, offset: Int, time: Long) {
+        sp(c).edit().putInt("offset", offset).putLong("lastNav", time).apply()
+    }
 
     fun save(c: Context, prof: String, lang: String, bells: String) {
         sp(c).edit().putString("prof", prof).putString("lang", lang).putString("bells", bells).apply()

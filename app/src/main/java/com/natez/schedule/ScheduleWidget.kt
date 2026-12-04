@@ -7,20 +7,32 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
-import android.widget.RemoteViews
-import java.time.LocalDate
 
 class ScheduleWidget : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, mgr: AppWidgetManager, ids: IntArray) {
-        fullRender(context, mgr, ids)
+        render(context, mgr, ids)
     }
 
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         when (intent.action) {
-            ACTION_TICK -> tick(context)
+            ACTION_NAV -> {
+                val delta = intent.getIntExtra(EXTRA_DELTA, 0)
+                val cur = Prefs.offset(context)
+                val next = if (delta == 0) 0 else (cur + delta).coerceIn(Cards.MIN_OFFSET, Cards.MAX_OFFSET)
+                Prefs.setNav(context, next, System.currentTimeMillis())
+                refresh(context)
+            }
+            ACTION_TICK -> {
+                // через минуту без нажатий возвращаемся на сегодня
+                if (Prefs.offset(context) != 0 &&
+                    System.currentTimeMillis() - Prefs.lastNav(context) >= RESET_MS
+                ) {
+                    Prefs.setNav(context, 0, 0L)
+                }
+                refresh(context)
+            }
             Intent.ACTION_BOOT_COMPLETED,
             Intent.ACTION_TIME_CHANGED,
             Intent.ACTION_TIMEZONE_CHANGED,
@@ -30,50 +42,47 @@ class ScheduleWidget : AppWidgetProvider() {
 
     companion object {
         const val ACTION_TICK = "com.natez.schedule.TICK"
+        const val ACTION_NAV = "com.natez.schedule.NAV"
+        const val EXTRA_DELTA = "delta"
+        private const val RESET_MS = 60_000L
 
-        private fun ids(context: Context): Pair<AppWidgetManager, IntArray> {
-            val mgr = AppWidgetManager.getInstance(context)
-            return mgr to mgr.getAppWidgetIds(ComponentName(context, ScheduleWidget::class.java))
-        }
-
-        /** Полная перерисовка: карточки заново и возврат на «сегодня». */
         fun refresh(context: Context) {
-            val (mgr, ids) = ids(context)
-            if (ids.isNotEmpty()) fullRender(context, mgr, ids)
+            val mgr = AppWidgetManager.getInstance(context)
+            val ids = mgr.getAppWidgetIds(ComponentName(context, ScheduleWidget::class.java))
+            if (ids.isNotEmpty()) render(context, mgr, ids)
         }
 
-        /** Лёгкое обновление раз в минуту: позиция свайпа сохраняется. */
-        private fun tick(context: Context) {
-            val (mgr, ids) = ids(context)
-            if (ids.isEmpty()) return
-            if (Prefs.lastDay(context) != LocalDate.now().toString()) {
-                fullRender(context, mgr, ids)
-            } else {
-                mgr.notifyAppWidgetViewDataChanged(ids, R.id.stack)
-                schedule(context, Cards.today(context).nextUpdate)
-            }
-        }
+        private fun navIntent(context: Context, delta: Int, code: Int): PendingIntent =
+            PendingIntent.getBroadcast(
+                context, code,
+                Intent(context, ScheduleWidget::class.java)
+                    .setAction(ACTION_NAV)
+                    .putExtra(EXTRA_DELTA, delta),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
 
-        private fun fullRender(context: Context, mgr: AppWidgetManager, ids: IntArray) {
+        private fun render(context: Context, mgr: AppWidgetManager, ids: IntArray) {
+            val offset = Prefs.offset(context)
+            val st = Cards.stateFor(context, offset)
+
             val open = PendingIntent.getActivity(
                 context, 0, Intent(context, MainActivity::class.java),
-                PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
             )
             for (id in ids) {
-                val svc = Intent(context, DaysService::class.java)
-                svc.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
-                svc.data = Uri.parse(svc.toUri(Intent.URI_INTENT_SCHEME))
-
-                val rv = RemoteViews(context.packageName, R.layout.widget)
-                rv.setRemoteAdapter(R.id.stack, svc)
-                rv.setEmptyView(R.id.stack, R.id.empty)
-                rv.setPendingIntentTemplate(R.id.stack, open)
-                rv.setDisplayedChild(R.id.stack, Cards.TODAY_INDEX)
+                val rv = Cards.bind(context, st)
+                rv.setOnClickPendingIntent(R.id.root, open)
+                rv.setOnClickPendingIntent(R.id.navPrev, navIntent(context, -1, 10))
+                rv.setOnClickPendingIntent(R.id.navNext, navIntent(context, 1, 11))
+                rv.setOnClickPendingIntent(R.id.navToday, navIntent(context, 0, 12))
                 mgr.updateAppWidget(id, rv)
-                mgr.notifyAppWidgetViewDataChanged(id, R.id.stack)
             }
-            Prefs.setLastDay(context, LocalDate.now().toString())
-            schedule(context, Cards.today(context).nextUpdate)
+
+            var whenMs = Cards.stateFor(context, 0).nextUpdate
+            if (offset != 0) {
+                whenMs = minOf(whenMs, Prefs.lastNav(context) + RESET_MS + 1000)
+            }
+            schedule(context, whenMs)
         }
 
         private fun schedule(context: Context, whenMs: Long) {
