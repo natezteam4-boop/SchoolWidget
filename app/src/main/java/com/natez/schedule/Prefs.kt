@@ -20,6 +20,27 @@ object Prefs {
     fun bells(c: Context): List<Bell> =
         Logic.parseBells(bellsText(c)) ?: Logic.parseBells(DEFAULT_BELLS)!!
 
+    const val DAYS_COUNT = 6 // Пн..Сб
+
+    fun dayText(c: Context, i: Int): String =
+        sp(c).getString("day$i", null) ?: Timetable.dayToText(Timetable.days.getOrElse(i) { emptyList() })
+
+    fun saveDays(c: Context, texts: List<String>) {
+        val e = sp(c).edit()
+        texts.forEachIndexed { i, t -> e.putString("day$i", t) }
+        e.apply()
+    }
+
+    fun resetDays(c: Context) {
+        val e = sp(c).edit()
+        for (i in 0 until DAYS_COUNT) e.remove("day$i")
+        e.apply()
+    }
+
+    fun days(c: Context): List<List<List<Opt>>> = (0 until DAYS_COUNT).map { i ->
+        Timetable.parseDay(dayText(c, i)).first ?: Timetable.days.getOrElse(i) { emptyList() }
+    }
+
     fun offset(c: Context): Int = sp(c).getInt("offset", 0)
     fun lastNav(c: Context): Long = sp(c).getLong("lastNav", 0L)
     fun setNav(c: Context, offset: Int, time: Long) {

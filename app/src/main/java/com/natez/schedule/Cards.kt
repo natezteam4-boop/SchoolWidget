@@ -15,7 +15,8 @@ object Cards {
         val lang = Prefs.lang(ctx)
         val bells = Prefs.bells(ctx)
         val now = LocalDateTime.now()
-        val lessonsOf: (Int) -> List<Lesson> = { d -> Timetable.lessonsFor(d, prof, lang) }
+        val days = Prefs.days(ctx)
+        val lessonsOf: (Int) -> List<Lesson> = { d -> Timetable.lessonsFor(days, d, prof, lang) }
         return if (offset == 0) Logic.compute(now, bells, lessonsOf)
         else Logic.dayCard(now.toLocalDate(), offset, bells, lessonsOf)
     }
