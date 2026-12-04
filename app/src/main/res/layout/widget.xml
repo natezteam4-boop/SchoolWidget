@@ -25,8 +25,10 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:background="@drawable/pill_bg"
-                android:paddingHorizontal="8dp"
-                android:paddingVertical="2dp"
+                android:paddingLeft="8dp"
+                android:paddingRight="8dp"
+                android:paddingTop="2dp"
+                android:paddingBottom="2dp"
                 android:textColor="#4D9DFF"
                 android:textSize="11sp"
                 android:textStyle="bold" />
@@ -88,10 +90,11 @@
             android:textStyle="bold" />
     </LinearLayout>
 
-    <View
+    <ImageView
         android:layout_width="1dp"
         android:layout_height="match_parent"
-        android:layout_marginHorizontal="10dp"
+        android:layout_marginStart="10dp"
+        android:layout_marginEnd="10dp"
         android:background="#55FFFFFF" />
 
     <LinearLayout
