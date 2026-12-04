@@ -4,7 +4,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 
-enum class Kind { LESSON, BREAK, BEFORE, AFTER, DAYOFF }
+enum class Kind { LESSON, BREAK, BEFORE, AFTER, DAYOFF, DAY }
 
 /** Время в минутах от полуночи. */
 data class Bell(val n: Int, val start: Int, val end: Int)
@@ -20,13 +20,18 @@ data class WidgetState(
     val progress: Int,
     val home: String,
     val next: List<String>,
-    val nextUpdate: Long
+    val nextUpdate: Long,
+    val listTitle: String = "Следующие:"
 )
 
 private data class Slot(val l: Lesson, val s: Int, val e: Int)
 
+private fun fmtSec(sec: Int) = "%02d:%02d".format(sec / 3600, sec % 3600 / 60)
+
 object Logic {
     private val DAYS = listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")
+    private val MONTHS = listOf("янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек")
+    private val FULL = listOf("ПОНЕДЕЛЬНИК", "ВТОРНИК", "СРЕДА", "ЧЕТВЕРГ", "ПЯТНИЦА", "СУББОТА", "ВОСКРЕСЕНЬЕ")
     private val BELL_RE = Regex("""^\s*(\d+)\s*[.)]?\s+(\d{1,2}):(\d{2})\s*[-–—]\s*(\d{1,2}):(\d{2})\s*$""")
 
     /** Формат строк: "1 08:30-09:15". Возвращает null, если формат неверный. */
@@ -123,5 +128,37 @@ object Logic {
             ms(today, nx.s), "до урока: %s", (t - prev.e) * 100 / (nx.s - prev.e), home, names(sl.drop(ni + 1)),
             minOf(ms(today, nx.s) + 1000, nowMs + 60_000)
         )
+    }
+
+    /** Карточка целого дня (для свайпа): offset 1 = завтра, -1 = вчера. */
+    fun dayCard(today: LocalDate, offset: Int, bells: List<Bell>, lessonsOf: (Int) -> List<Lesson>): WidgetState {
+        val d = today.plusDays(offset.toLong())
+        val wd = d.dayOfWeek.value - 1
+        val label = when (offset) {
+            -2 -> "ПОЗАВЧЕРА"
+            -1 -> "ВЧЕРА"
+            1 -> "ЗАВТРА"
+            2 -> "ПОСЛЕЗАВТРА"
+            else -> FULL[wd]
+        }
+        val dateText = "${DAYS[wd]}, ${d.dayOfMonth} ${MONTHS[d.monthValue - 1]}"
+        val ls = lessonsOf(wd)
+        if (ls.isEmpty()) {
+            return WidgetState(Kind.DAY, label, "Выходной", dateText, "", null, "", 100, "", emptyList(), 0L, "Уроки:")
+        }
+        val slots = ls.mapNotNull { l ->
+            bells.firstOrNull { it.n == l.n }?.let { Slot(l, it.start * 60, it.end * 60) }
+        }
+        val timeText = if (slots.isEmpty()) "" else "${fmtSec(slots.first().s)} – ${fmtSec(slots.last().e)}"
+        val home = if (slots.isEmpty()) "" else "Домой: ${fmtSec(slots.last().e)}"
+        val n = ls.size
+        val word = when {
+            n % 100 in 11..14 -> "уроков"
+            n % 10 == 1 -> "урок"
+            n % 10 in 2..4 -> "урока"
+            else -> "уроков"
+        }
+        val lines = ls.map { "${it.n}. ${it.subject}" + if (it.room.isEmpty()) "" else " ${it.room}" }
+        return WidgetState(Kind.DAY, label, "$n $word", dateText, timeText, null, "", 100, home, lines, 0L, "Уроки:")
     }
 }

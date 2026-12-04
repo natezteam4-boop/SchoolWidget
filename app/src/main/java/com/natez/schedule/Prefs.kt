@@ -20,6 +20,9 @@ object Prefs {
     fun bells(c: Context): List<Bell> =
         Logic.parseBells(bellsText(c)) ?: Logic.parseBells(DEFAULT_BELLS)!!
 
+    fun lastDay(c: Context): String = sp(c).getString("lastDay", "") ?: ""
+    fun setLastDay(c: Context, d: String) { sp(c).edit().putString("lastDay", d).apply() }
+
     fun save(c: Context, prof: String, lang: String, bells: String) {
         sp(c).edit().putString("prof", prof).putString("lang", lang).putString("bells", bells).apply()
     }
